@@ -1,10 +1,11 @@
 /** Spolecne promenne vsech materialu a kousky WGSL: vysky, stiny, svetlo ze sesti stran, opar. */
 import * as THREE from 'three/webgpu';
 import { uniform, wgsl, wgslFn, positionWorld, mrt, vec4 } from 'three/tsl';
+import { LEHKE } from './kvalita.js';
 /** Kvalita obrazu: taa = vyhlazovani v case a zastineni, jinak MSAA (slabsi stroje). */
 const dotaz = new URLSearchParams(location.search);
 /** lehky = telefon a tablet: mensi textury, kratsi dohled plnych modelu, mene stromu zblizka */
-export const REZIM = { taa: dotaz.get('taa') !== '0', lehky: dotaz.has('lehky') ? dotaz.get('lehky') !== '0' : matchMedia('(pointer: coarse)').matches };
+export const REZIM = { taa: dotaz.get('taa') !== '0', lehky: LEHKE };
 /** Velikost jedne mapy ostrych stinu (bodu). */
 export const STIN_N = REZIM.lehky ? 1024 : 2048;
 export const U = {
@@ -64,9 +65,9 @@ fn stinSlunce(p: vec3f, h: f32, s1: texture_2d<f32>, s2: texture_2d<f32>, s3: te
 fn stinVse(p: vec3f, n: vec3f, h: f32, s: vec3f, s1: texture_2d<f32>, s2: texture_2d<f32>, s3: texture_2d<f32>, sm: sampler, nb: texture_2d<f32>, nm: mat4x4f, nq: vec4f) -> f32 {
   let far_ = stinSlunce(p, h, s1, s2, s3, sm); if (nq.w < .5) { return far_; } let q0 = (nm * vec4f(p, 1.)).xy; let of2 = vec2f(nm[0].w, nm[1].w); let R2 = nm[2].w; let sm_ = fract(nq.y * 7.13 + hash21(p.xz * 91.7 + p.y)); let te = max(abs(q0.x - of2.x), abs(q0.y - of2.y)) < R2 - .5 - 2.5 * sm_; let tx = select(nq.x, R2 / ${STIN_N / 2}., te);
   let q = (nm * vec4f(p + n * tx * select(1.4, 1.9, te), 1.)).xyz; let m = max(abs(q.x), abs(q.y)); if (m > nq.z - 1.) { return far_; } let v = textureSampleLevel(s1, sm, p.xz / 5120. + .5, 0.).ba; let r0 = .5 + v.g * .006; let ter = smoothstep(-r0, r0, p.y - h - v.r);
-  let z = -q.z - select(.05, .018, te); let k = select(q.xy, q.xy - of2, te); let c = vec2f(k.x, -k.y) / tx + vec2f(${STIN_N / 2}., select(${STIN_N / 2}., ${STIN_N * 1.5}., te)); let hl = select(9., 30., te) * ${(STIN_N / 2048).toFixed(1)}; var blk = 0.; var bn = 0.; for (var i = 0; i < 8; i++) { let a = f32(i) * 2.399963 + nq.y + sm_ * 6.28; let r = sqrt((f32(i) + .5) / 8.) * hl; let d = textureLoad(nb, vec2i(c + vec2f(cos(a), sin(a)) * r), 0).r; if (d < z && d > 10.) { blk += z - d; bn += 1.; } } if (bn < .5) { return mix(ter, far_, smoothstep(nq.z * .82, nq.z - 1.5, m)); }
-  let w = clamp((blk / bn) * .0100 / tx, select(.9, 1.2, te), select(8., 28., te) * ${(STIN_N / 2048).toFixed(1)}); var l = 0.; for (var i = 0; i < 12; i++) { let a = f32(i) * 2.399963 + nq.y * 1.7 + sm_ * 6.28; let r = sqrt((f32(i) + .5) / 12.) * w; let d = textureLoad(nb, vec2i(c + vec2f(cos(a), sin(a)) * r), 0).r; l += select(1., 0., d < z && d > 10.); }
-  return mix(l / 12. * ter, far_, smoothstep(nq.z * .82, nq.z - 1.5, m)); }
+  let z = -q.z - select(.05, .018, te); let k = select(q.xy, q.xy - of2, te); let c = vec2f(k.x, -k.y) / tx + vec2f(${STIN_N / 2}., select(${STIN_N / 2}., ${STIN_N * 1.5}., te)); let hl = select(9., 30., te) * ${(STIN_N / 2048).toFixed(1)}; let n1 = select(5, 8, nq.w > .9); let n2 = select(6, 12, nq.w > .9); var blk = 0.; var bn = 0.; for (var i = 0; i < n1; i++) { let a = f32(i) * 2.399963 + nq.y + sm_ * 6.28; let r = sqrt((f32(i) + .5) / f32(n1)) * hl; let d = textureLoad(nb, vec2i(c + vec2f(cos(a), sin(a)) * r), 0).r; if (d < z && d > 10.) { blk += z - d; bn += 1.; } } if (bn < .5) { return mix(ter, far_, smoothstep(nq.z * .82, nq.z - 1.5, m)); }
+  let w = clamp((blk / bn) * .0100 / tx, select(.9, 1.2, te), select(8., 28., te) * ${(STIN_N / 2048).toFixed(1)}); var l = 0.; for (var i = 0; i < n2; i++) { let a = f32(i) * 2.399963 + nq.y * 1.7 + sm_ * 6.28; let r = sqrt((f32(i) + .5) / f32(n2)) * w; let d = textureLoad(nb, vec2i(c + vec2f(cos(a), sin(a)) * r), 0).r; l += select(1., 0., d < z && d > 10.); }
+  return mix(l / f32(n2) * ter, far_, smoothstep(nq.z * .82, nq.z - 1.5, m)); }
 fn stinMraku(p: vec3f, s: vec3f, ms: texture_2d<f32>, sm: sampler) -> f32 { return textureSampleLevel(ms, sm, (p.xz + s.xz * ((900. - p.y) / max(s.y, .10))) / 30720. + .5, 0.).r; }
 /** Vzdusna perspektiva: rozptyl po draze k bodu, barva z textury oblohy tesne nad obzorem. */
 fn opar(c: vec3f, p: vec3f, cam: vec3f, s: vec3f, o: vec4f, sky: texture_2d<f32>, sm: sampler) -> vec3f {

@@ -3,9 +3,10 @@ import * as THREE from 'three/webgpu';
 import { attribute, texture, sampler, positionWorld, wgslFn, wgsl, varying, vec3 } from 'three/tsl';
 import { SPOL, U, kostkaTex, STIN_MRAKU, REZIM } from './spolecne.js';
 import { SB } from './stinblizko.js';
+import { KV } from './kvalita.js';
 import { STOPY_RT } from './stopy.js';
 import { TRAT } from './trate.js';
-const N = 32, KOREN = 40960, UROVNE = 15, K = REZIM.lehky ? 2.1 : 2.7, MAX = 1100;
+const N = 32, KOREN = 40960, UROVNE = 15, MAX = 1100;
 const STOPA = wgsl(/* wgsl */`
 fn stopa(p: vec2f, t: texture_2d<f32>) -> f32 { let q = p / 90.; let c = floor(q); let e = c.x * 7. + c.y * 13.; let id = (e - floor(e / 61.) * 61.) / 61. + .01; let f = (q - c) * 2048. - .5; let i = vec2i(floor(f)); let w = fract(f); var s = 0.; for (var k = 0; k < 4; k++) { let o = vec2i(k & 1, k >> 1); let v = textureLoad(t, (i + o + 2048) % 2048, 0).rg; let a = select(1. - w.x, w.x, o.x == 1) * select(1. - w.y, w.y, o.y == 1); s += v.r * a * step(abs(v.g - id), .006); } return s; }`);
 const vrchol = wgslFn(/* wgsl */`
@@ -25,8 +26,8 @@ fn snihBarva(p: vec3f, cam: vec3f, s: vec3f, sc: vec3f, zi: vec4f, ms: texture_2
   let velky = fbm2(q * .035, 3); let drob = sum2(q * .9);
   var alb = vec3f(.885, .905, .935) * (.965 + .06 * velky); var rou = .62; var ao = 1.; var dn = vec2f(0.); var drobne = vec2f(0.);
   // volny snih: vlny od vetru ve dvou meritkach
-  let v0 = textureSampleGrad(pov, so, q / 7.3, 0, dx / 7.3, dy / 7.3).rgb; let v0b = textureSampleGrad(pov, so, q.yx / 31.7 + .3, 0, dx.yx / 31.7, dy.yx / 31.7).rgb; let v1 = textureSampleGrad(pov, so, q / 1.35, 1, dx / 1.35, dy / 1.35).rgb;
-  let volny = (v0.xy * 2. - 1.) * 1.5 + (v0b.yx * 2. - 1.) * 1.3 + (v1.xy * 2. - 1.) * 1.0; dn = vec2f(volny.x, -volny.y) * .42; let ep = clamp(px * .7, .05, 2.5); let d0 = prasan(q, ma, pr, so, sk); let gp = vec2f(prasan(q + vec2f(ep, 0.), ma, pr, so, sk) - d0, prasan(q + vec2f(0., ep), ma, pr, so, sk) - d0) / ep; let pc = textureSampleGrad(pr, so, q / 7.9, dx / 7.9, dy / 7.9).rgb; dn += (.5 - pc.xy) * .85; { let v7 = textureSampleGrad(pov, so, q.yx / 2.9 + .6, 2, dx.yx / 2.9, dy.yx / 2.9).rgb * 2. - 1.; let vt = sum2(q * vec2f(1.1, .35)) * sum2(q * .21 + 5.); dn += vec2f(-v7.y, v7.x) * .62 * smoothstep(.10, .45, vt) * (1. - smoothstep(.03, .14, px)); } let hl = textureSampleGrad(pr, so, q / 51.2, dx / 51.2, dy / 51.2).b; ao *= mix(clamp(.62 + 1.05 * hl, .58, 1.08), 1., clamp(m.r * 1.3, 0., 1.)); let jz = 1. - smoothstep(.0015, .012, px); if (jz > 0.) { let v4 = textureSampleGrad(pov, so, q / .52, 4, dx / .52, dy / .52).rgb * 2. - 1.; let v5 = textureSampleGrad(pov, so, q.yx / .19 + .4, 4, dx.yx / .19, dy.yx / .19).rgb * 2. - 1.; drobne = vec2f(v4.x + v5.y * .7, -v4.y - v5.x * .7) * jz; }
+  var v0 = vec3f(.5, .5, 1.); var v1 = v0; if (px < 2.2) { v0 = textureSampleGrad(pov, so, q / 7.3, 0, dx / 7.3, dy / 7.3).rgb; } let v0b = textureSampleGrad(pov, so, q.yx / 31.7 + .3, 0, dx.yx / 31.7, dy.yx / 31.7).rgb; if (px < .5) { v1 = textureSampleGrad(pov, so, q / 1.35, 1, dx / 1.35, dy / 1.35).rgb; }
+  let volny = (v0.xy * 2. - 1.) * 1.5 + (v0b.yx * 2. - 1.) * 1.3 + (v1.xy * 2. - 1.) * 1.0; dn = vec2f(volny.x, -volny.y) * .42; let ep = clamp(px * .7, .05, 2.5); var gp = vec2f(0.); if (dist < 900.) { let d0 = prasan(q, ma, pr, so, sk); gp = vec2f(prasan(q + vec2f(ep, 0.), ma, pr, so, sk) - d0, prasan(q + vec2f(0., ep), ma, pr, so, sk) - d0) / ep; } if (px < 2.4) { let pc = textureSampleGrad(pr, so, q / 7.9, dx / 7.9, dy / 7.9).rgb; dn += (.5 - pc.xy) * .85; } if (px < .14) { let v7 = textureSampleGrad(pov, so, q.yx / 2.9 + .6, 2, dx.yx / 2.9, dy.yx / 2.9).rgb * 2. - 1.; let vt = sum2(q * vec2f(1.1, .35)) * sum2(q * .21 + 5.); dn += vec2f(-v7.y, v7.x) * .62 * smoothstep(.10, .45, vt) * (1. - smoothstep(.03, .14, px)); } let hl = textureSampleGrad(pr, so, q / 51.2, dx / 51.2, dy / 51.2).b; ao *= mix(clamp(.62 + 1.05 * hl, .58, 1.08), 1., clamp(m.r * 1.3, 0., 1.)); let jz = 1. - smoothstep(.0015, .012, px); if (jz > 0.) { let v4 = textureSampleGrad(pov, so, q / .52, 4, dx / .52, dy / .52).rgb * 2. - 1.; let v5 = textureSampleGrad(pov, so, q.yx / .19 + .4, 4, dx.yx / .19, dy.yx / .19).rgb * 2. - 1.; drobne = vec2f(v4.x + v5.y * .7, -v4.y - v5.x * .7) * jz; }
   // sjezdovka: souradnice podel trati a napric
   if (m.r > .02) {
     let T = trat(q, tr); let sd = T.sd; let es = T.es; let ed = T.ed; let ok = T.ok;
@@ -71,12 +72,12 @@ export class Teren {
     const T = { h1: texture(S.h1), h2: texture(S.h2), h3: texture(S.h3) }, m = new THREE.MeshBasicNodeMaterial(), tMa = texture(S.masky), tPr = texture(S.prasan), tSt = texture(STOPY_RT.texture); const pw = varying(vrchol({ g: attribute('position', 'vec3'), d: attribute('dil', 'vec4'), cam: U.kam, ma: tMa, pr: tPr, zst: tSt, so: sampler(tPr), sk: sampler(tMa), ...T }), 'vTeren'); m.positionNode = pw;
     const st = stiny.textury, po = texture(pov), tk = texture(S.nor), tx = (t) => texture(t);
     m.colorNode = barva({ p: pw, cam: U.kam, s: U.slunce, sc: U.barva, zi: U.zima, ms: texture(STIN_MRAKU.texture), op: U.opar, nor: tk, zst: tSt, pr: tPr, ma: tMa, tr: tx(S.trat), z2: tx(S.zima2), z3: tx(S.zima3), pov: po, sto: tx(sto), s1: tx(st[0]), s2: tx(st[1]), s3: tx(st[2]), nb: tx(SB.rt.texture), nm: SB.m, nq: SB.q, am: tx(kostkaTex), sky: tx(sky), so: sampler(po), sk: sampler(tk) });
-    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -1; this.rozsah = new Map(); this.f = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.b = new THREE.Box3();
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 900; /* az po lese: co je za stromy, se uz nepocita */ this.rozsah = new Map(); this.f = new THREE.Frustum(); this.pm = new THREE.Matrix4(); this.b = new THREE.Box3();
   }
   /** Nejnizsi a nejvyssi bod dlazdice (jednou spocitane). */
   mez(x, z, s, l) { const k = l * 1e8 + (x + KOREN / 2) / s * 8192 + (z + KOREN / 2) / s; let r = this.rozsah.get(k); if (!r) { let a = 1e9, b = -1e9; const n = Math.min(24, Math.max(3, s / 20 | 0)); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const h = this.S.vyska(x + s * i / n, z + s * j / n); a = Math.min(a, h); b = Math.max(b, h); } const q = 2 + s / n * .35; this.rozsah.set(k, r = [a - q, b + q]); } return r; }
   krok(cam) {
-    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.f.setFromProjectionMatrix(this.pm, cam.coordinateSystem, cam.reversedDepth); const c = cam.position, A = this.dil.array; let n = 0; const box = this.b;
+    this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.f.setFromProjectionMatrix(this.pm, cam.coordinateSystem, cam.reversedDepth); const c = cam.position, A = this.dil.array, K = KV.teren; let n = 0; const box = this.b;
     const vzd = (x, z, s, r) => Math.hypot(Math.max(x - c.x, 0, c.x - x - s), Math.max(r[0] - c.y, 0, c.y - r[1]), Math.max(z - c.z, 0, c.z - z - s));
     const jdi = (x, z, s, l) => { const r = this.mez(x, z, s, l); box.min.set(x, r[0], z); box.max.set(x + s, r[1], z + s); if (!this.f.intersectsBox(box)) return; const d = vzd(x, z, s, r); if (l > 0 && d < s * .5 * K) { const h = s / 2; jdi(x, z, h, l - 1); jdi(x + h, z, h, l - 1); jdi(x, z + h, h, l - 1); jdi(x + h, z + h, h, l - 1); return; } if (n < MAX) { A.set([x, z, s, s * K], n * 4); n++; } };
     jdi(-KOREN / 2, -KOREN / 2, KOREN, UROVNE - 1); this.mesh.geometry.instanceCount = n; this.dil.needsUpdate = true; this.pocet = n;

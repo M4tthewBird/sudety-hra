@@ -13,10 +13,10 @@ export const minut = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 const KLIC = 'cerna-hora.let', MEZ_PADU = 6.2;
 /** Odkud se da letet. */
 export const MISTA = [
-  { jm: 'Startoviště', x: STARTOVISTE.x - .391 * 3.0, z: STARTOVISTE.z + .921 * 3.0, yaw: STARTOVISTE.yaw },
-  { jm: 'Rovnou ve vzduchu', x: -1790, z: -500, y: 1275, yaw: STARTOVISTE.yaw },
-  { jm: 'Přistání na terč', x: PRISTANI.x + 210, z: PRISTANI.z - 95, y: 850, yaw: Math.PI * .5, terc: true },
-  { jm: 'Z Hofmanek na lyžích', trat: 'Hofmanky', s: 60, lyze: true }];
+  { jm: 'Startoviště', pop: 'rampa ve výšce 1 240 m', x: STARTOVISTE.x - .391 * 3.0, z: STARTOVISTE.z + .921 * 3.0, yaw: STARTOVISTE.yaw },
+  { jm: 'Rovnou ve vzduchu', pop: '130 m nad svahem', x: -1790, z: -500, y: 1275, yaw: STARTOVISTE.yaw },
+  { jm: 'Přistání na terč', pop: 'cvičení nad loukou', x: PRISTANI.x + 210, z: PRISTANI.z - 95, y: 850, yaw: Math.PI * .5, terc: true },
+  { jm: 'Z Hofmanek na lyžích', pop: 'křídlo tě zvedne z jízdy', trat: 'Hofmanky', s: 60, lyze: true }];
 export class Letani {
   constructor(o) {
     Object.assign(this, o); this.V = o.H.vzduch; const S = this.S; this.zem = (x, z) => { const [pd, up] = S.sneh(x, z), n = S.navic(x, z, 99), pr = n > .02 ? 0 : Math.min(1, pd * 2.2) * (1 - up); return [S.vyskaB(x, z) + n + (n > .02 ? 0 : Math.max(0, pd - (this.lyze ? .22 : .30) * pr)), pr]; }; this.zemP = (x, z) => { const n = S.navic(x, z, 99); return [S.vyskaB(x, z) + n + (n > .02 ? 0 : S.sneh(x, z)[0]), 0]; };

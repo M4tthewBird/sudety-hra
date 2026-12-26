@@ -15,11 +15,11 @@ export function pilot(E, phone) {
     if (!hurry && even && a / E.div < E.refresh * 0.93) { E.refresh = Math.max(4, a / E.div); pace(); P.probe = null; return; } // the display has sped up
     if (!E.auto) return; const late = a > goal * 1.045, spare = E.gpu ? E.gpu < goal * 0.55 : true;
     if (P.probe) { // the picture was made much smaller to find out who is slow
-      const { scale, a: was } = P.probe; P.probe = null; if (a > was * 0.9) { E.scale = scale; if (even || E.div * E.refresh * 1.5 > MOST) { E.refresh = a / E.div; pace(); } else slower(now); } // not the size of the picture: the display's own pace (a power saver), or work that does not shrink with it
+      const { scale, a: was } = P.probe; P.probe = null; if (a > was * 0.9) { E.scale = scale; if (E.lower?.(now)) return; if (even || E.div * E.refresh * 1.5 > MOST) { E.refresh = a / E.div; pace(); } else slower(now); } // not the size of the picture: the display's own pace (a power saver), or work that does not shrink with it
       else { E.scale = Math.min(scale * 0.9, E.scale * 1.12); P.roof = scale; P.until = now + P.wait; } P.up = 0; return;
     }
     if (late) {
-      P.up = 0; P.calm = now;
+      P.up = 0; P.calm = now; if (E.scale <= .86 && E.lower?.(now)) { P.step = null; return; } // fewer things first, a less sharp picture only then
       if (P.trial && now - P.trial < 4000) return slower(now); P.trial = 0; // the faster pace was too much again: back, and longer before the next try
       if (P.step && now - P.step.at < 2500) { E.scale = P.step.scale; P.roof = P.step.to; P.until = now + P.wait; P.wait = Math.min(P.wait * 2, 240000); P.step = null; return; } P.step = null; // so was the sharper picture
       if (E.gpu && E.gpu < goal * 0.6 && even) { E.refresh = a / E.div; pace(); return; }
@@ -30,6 +30,7 @@ export function pilot(E, phone) {
     if (now - P.calm > 90000) { P.wait = 15000; P.again = 12000; P.calm = now; } // long without trouble
     if (P.trial && now - P.trial > 4000) P.trial = 0; if (P.step && now - P.step.at > 2500) P.step = null;
     if (E.div > P.base && now > P.next && spare) { E.div--; P.trial = now; return; }
+    if (E.scale >= E.max * .98 && E.div === P.base && E.gpu && E.gpu < goal * .42 && now - P.calm > 8000 && E.higher?.(now)) return;
     if (E.scale < E.max && ++P.up > 3 && spare && (E.scale * 1.05 < P.roof || now > P.until)) { if (now > P.until) P.roof = 9; const to = Math.min(E.max, E.scale * 1.05); P.step = { scale: E.scale, to, at: now }; E.scale = to; P.up = 0; }
   };
   return P;

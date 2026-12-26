@@ -3,13 +3,13 @@
 const PI = Math.PI, cl = (a, b, c) => Math.max(b, Math.min(c, a)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 /** v = vitr na startovisti (m/s), smer = odkud fouka (stupne, 0 sever), term = sila termiky 0-1, strop = kam az nosi (m n. m.), tur = turbulence, mraky = nosi i pod mraky, let = co to znamena pro letani */
 export const PODMINKY = {
-  jasno: { v: 2.3, smer: 214, term: .72, strop: 1800, tur: .8, mraky: 0, let: 'Slabší termika bez mraků, dá se kroužit do 1 800 m.' },
-  polojasno: { v: 3.2, smer: 210, term: 1, strop: 1970, tur: 1, mraky: 1, let: 'Termika. Stoupá nad slunnými stráněmi a pod mraky.' },
-  zatazeno: { v: 6.6, smer: 206, term: 0, strop: 2300, tur: .8, mraky: 0, let: 'Svahové létání. Před kopcem to nosí, za kopcem padá.' },
-  inverze: { v: 1.1, smer: 205, term: 0, strop: 2300, tur: .15, mraky: 0, let: 'Klidný slet nad mořem mraků, přistání v mlze.' },
-  mlha: { v: 1.3, smer: 225, term: 0, strop: 2300, tur: .2, mraky: 0, let: 'V mlze se nelétá, není vidět na zem ani na ostatní.' },
-  snezi: { v: 2.4, smer: 235, term: 0, strop: 2300, tur: .45, mraky: 0, let: 'Sníh kazí výhled. Jen slet dolů.' },
-  vanice: { v: 10.4, smer: 294, term: 0, strop: 2300, tur: 2.2, mraky: 0, let: 'Dnes se nelétá. Fouká od severozápadu přes kopec.' } };
+  jasno: { v: 2.3, smer: 214, term: .72, strop: 1800, tur: .8, mraky: 0, kratce: 'slabá termika', let: 'Slabší termika bez mraků, dá se kroužit do 1 800 m.' },
+  polojasno: { v: 3.2, smer: 210, term: 1, strop: 1970, tur: 1, mraky: 1, kratce: 'termika pod mraky', let: 'Termika. Stoupá nad slunnými stráněmi a pod mraky.' },
+  zatazeno: { v: 6.6, smer: 206, term: 0, strop: 2300, tur: .8, mraky: 0, kratce: 'fouká do svahu', let: 'Svahové létání. Před kopcem to nosí, za kopcem padá.' },
+  inverze: { v: 1.1, smer: 205, term: 0, strop: 2300, tur: .15, mraky: 0, kratce: 'moře mraků', let: 'Klidný slet nad mořem mraků, přistání v mlze.' },
+  mlha: { v: 1.3, smer: 225, term: 0, strop: 2300, tur: .2, mraky: 0, kratce: 'není vidět na krok', let: 'V mlze se nelétá, není vidět na zem ani na ostatní.' },
+  snezi: { v: 2.4, smer: 235, term: 0, strop: 2300, tur: .45, mraky: 0, kratce: 'tichý sníh', let: 'Sníh kazí výhled. Jen slet dolů.' },
+  vanice: { v: 10.4, smer: 294, term: 0, strop: 2300, tur: 2.2, mraky: 0, kratce: 'vichřice od Sněžky', let: 'Dnes se nelétá. Fouká od severozápadu přes kopec.' } };
 /** Vektor vetru [x, z] pro dane pocasi: kam fouka. */
 export const vektor = (d, k = 1) => { const p = PODMINKY[d], a = p.smer * PI / 180; return [-Math.sin(a) * p.v * k, Math.cos(a) * p.v * k]; };
 const hs = (i, j, k) => { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
