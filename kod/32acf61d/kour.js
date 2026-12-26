@@ -1,0 +1,15 @@
+/** Kour z kominu: z kazdeho stoupa par obloku, ktere rostou, blednou a vitr je sklani. Vse pocita shader podle casu. */
+import * as THREE from 'three/webgpu';
+import { attribute, texture, varying, wgslFn } from 'three/tsl';
+import { U, SPOL, kostkaTex, bezPohybu } from './spolecne.js';
+const KUSU = 16;
+const v = wgslFn(/* wgsl */`
+fn kourV(q: vec3f, a: vec4f, b: vec2f, cam: vec3f, t: f32, w0: vec2f) -> vec3f { let ww = w0 * .34; let z = fract(t * .055 * (.8 + .5 * a.w) + b.x); let vy = 15. * pow(z, .75) * (.6 + .7 * a.w); let vi = 11. * z * z * (.6 + .8 * a.w); let p = a.xyz + vec3f(vi * ww.x + sin(t * .5 + b.x * 30. + a.w * 40.) * z * .8, vy / (1. + .12 * dot(ww, ww)), vi * ww.y + cos(t * .43 + b.x * 23.) * z * .7); let l = distance(p, cam); if (l > 1500.) { return vec3f(0., -9999., 0.); } let d = (p - cam) / l; let x = normalize(vec3f(-d.z, 0., d.x)); let r = .25 + 2.6 * pow(z, .8); let w = b.y * 6.28 + t * .12 * (b.y - .5); let c = cos(w); let s = sin(w); let e = vec2f(q.x * c - q.y * s, q.x * s + q.y * c); return p + (x * e.x + cross(d, x) * e.y) * r; }`);
+const f = wgslFn(/* wgsl */`
+fn kourF(p: vec3f, q: vec2f, a: vec4f, b: vec2f, cam: vec3f, t: f32, s: vec3f, sc: vec3f, am: texture_2d<f32>) -> vec4f { let z = fract(t * .055 * (.8 + .5 * a.w) + b.x); let r = length(q); let n = sum2(q * 1.9 + b.y * 60. + t * .1) * .55 + sum2(q * 4.3 + b.y * 91.) * .3 + sum2(q * 9. - t * .2) * .15; let o = smoothstep(1., .15, r + (n - .5) * .9) * smoothstep(0., .06, z) * pow(1. - z, 1.5) * .34 * smoothstep(3., 12., distance(p, cam)); let d = normalize(p - cam); let x = normalize(vec3f(-d.z, 0., d.x)); let y = cross(d, x); let k = clamp(.5 + .55 * dot(s, x * q.x + y * q.y - d * .4) + (n - .5) * .4, .05, 1.); let mu = max(dot(d, s), 0.); return vec4f(vec3f(.80, .83, .88) * (sc * (.24 * k + .22 * pow(mu, 5.)) + okoli6(vec3f(0., 1., 0.), am) * (.5 + .4 * k)), o); }`, [SPOL]);
+export class Kour {
+  constructor(K) {
+    const L = K.filter((k) => k[3] < .62), n = L.length * KUSU, g = new THREE.InstancedBufferGeometry(), A = new Float32Array(n * 4), B = new Float32Array(n * 2); let i = 0; for (const [x, y, z, r] of L) for (let k = 0; k < KUSU; k++, i++) { A.set([x, y, z, (r * 7.3) % 1], i * 4); B.set([k / KUSU + r * .06, (r * 91.7 + k * .618) % 1], i * 2); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); g.setIndex([0, 1, 2, 2, 1, 3]); g.setAttribute('ka', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('kb', new THREE.InstancedBufferAttribute(B, 2)); g.instanceCount = n; const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q = attribute('position', 'vec3'), a = attribute('ka', 'vec4'), b = attribute('kb', 'vec2'), p = varying(v({ q, a, b, cam: U.kam, t: U.cas, w0: U.vitr })); m.positionNode = p; m.colorNode = f({ p, q: varying(q.xy), a: varying(a), b: varying(b), cam: U.kam, t: U.cas, s: U.slunce, sc: U.barva, am: texture(kostkaTex) }); this.mesh = new THREE.Mesh(g, bezPohybu(m)); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3;
+  }
+}
