@@ -1,0 +1,21 @@
+/** Stanice lanovek a zivot kolem nich: budky, branky, zabrany, fronty lidi, site a cedule podel trati, auta na parkovisti, lampy. */
+import * as THREE from 'three/webgpu';
+export class Stanice {
+  constructor(S, veci, lide, D, jmena) {
+    this.skup = new THREE.Group(); const sk = {}, R = ((a) => () => ((a = (a * 16807) % 2147483647) - 1) / 2147483646)(777), st = (lide.stoji = []), sn = (x, z) => S.vyskaB(x, z) + S.sneh(x, z)[0], da = (jm, x, z, yaw, y = null, s = .5, kyv = 0) => { const v = y ?? sn(x, z); (sk[jm] ??= []).push([x, v, z, 1, yaw, kyv, 0, s, v]); };
+    for (const m of S.mista) {
+      const na = (u, v) => [m.x + u * m.dx - v * m.dz, m.z + u * m.dz + v * m.dx], yaw = Math.atan2(-m.dx, -m.dz), dole = !m.konec, clovek = (u, v, a) => { const [x, z] = na(u, v), n = S.sneh(x, z)[0]; if (n > .25 || S.po[(((z + 2560) / 2.5) | 0) * 2048 + (((x + 2560) / 2.5) | 0)] > 150) return; st.push({ x, z, y: sn(x, z), yaw: a, noc: m.jm.startsWith('Protěž'), sd: R(), vel: R() < .16 ? .72 + R() * .12 : .92 + R() * .12 }); }; da(m.typ, m.x, m.z, yaw, m.y, .35); if (m.typ === 'stT') { if (dole) for (let i = 0; i < 4; i++) clovek(-3 - i * 1.7, .9 + (R() - .5) * .3, yaw + Math.PI + (R() - .5) * .3); continue; }
+      const K = m.typ === 'stK', b = K ? [m.u1 + 5, -(m.w + 1)] : [m.u0 - 1.5, m.w + 2.4]; { const [x, z] = na(...b); m.bouda = [x, z, yaw + (K ? 0 : Math.PI / 2)]; da('bouda', x, z, m.bouda[2], null, .4); } if (m.plac.sklad) { const { x, z, yaw: a } = m.plac.sklad; da('sklad', x, z, a, S.vyskaB(x, z) + .06, .4); }
+      if (!K && dole) for (const s of m.typ === 'stS' ? [1] : [1]) { const [x, z] = na(m.u0 - 2.6, s * 2.7 * .98); da('brany', x, z, yaw, m.y + .02, 0); }
+      // zabrany ke stanici a fronta
+      const f0 = K ? m.u1 + 1 : m.u0 - 4.5, sm = K ? 1 : -1, vv = K ? 0 : 2.6; if (dole) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const [x, z] = na(f0 + sm * (1.2 + i * 2.32), vv + s * (2.5 + i * .16)); da('plot', x, z, yaw + Math.PI / 2 + (R() - .5) * .06, null, 0); }
+      const n = dole ? (K ? 34 : m.typ === 'stS' ? 40 : 26) : 16; for (let i = 0; i < n; i++) if (dole) { const r = Math.floor(i / 4); clovek(f0 + sm * (1.4 + r * 1.55 + (R() - .5) * .5), vv + ((i % 4) - 1.5) * 1.05 + (R() - .5) * .35 + (r > 8 ? (R() - .5) * 5 : 0), (K ? yaw : yaw + Math.PI) + Math.PI * (K ? 0 : 0) + (R() - .5) * .7); } else clovek((K ? m.u1 : m.u1) + 8 + R() * 14, (R() - .5) * 18, R() * 6.28);
+    }
+    // cedule na zacatku pojmenovanych trati a site na vnejsi strane zatacek
+    const mam = new Set(), T = S.trate.filter((t) => t.lide); for (const t of T) { const j = t.jm.replace('Ford ', '').trim(), i = jmena.indexOf(j); if (i >= 0 && !mam.has(j)) { mam.add(j); const s = Math.min(16, t.L * .1), [x, z, tx, tz, , p] = lide.bod(t, s), d = -Math.max(4, Math.min(p - 1.2, 16)); da('cedule_' + i, x + tz * d, z - tx * d, Math.atan2(-tx, -tz), null, .4); } }
+    let ns = 0; for (const t of T) { if (t.L < 380) continue; for (let s = 60; s < t.L - 60; s += 30) { const a = lide.bod(t, s - 22), b = lide.bod(t, s + 22), k = a[2] * b[3] - a[3] * b[2]; if (Math.abs(k) < .34 || ns > 230) continue; const v = k > 0 ? 1 : -1; for (let i = 0; i < 6; i++) { const u = s - 13 + i * 5, [x, z, tx, tz, l, p] = lide.bod(t, u); let w = v > 0 ? l : p; if (w > 24.5 || w < 6) continue; w -= .2; const X = x + tz * w * v, Z = z - tx * w * v; if (S.sneh(X - tz * 3 * v, Z + tx * 3 * v)[1] < .5) continue; da(ns % 12 < 6 ? 'sit' : 'sit2', X, Z, Math.atan2(tx, tz) + Math.PI / 2, null, 0); ns++; } } }
+    // sloupy na trati maji kolem sebe sit
+    this.auta = D.auta.length; for (const [x, z, a, k] of D.auta) da('auto' + (k + 1), x, z, a, S.vyskaB(x, z) + .02, 0); for (const [x, z, a, v] of D.lampy) { da('lampa', x, z, a, null, .4); if (v) sk.lampa.at(-1)[3] = v; }
+    const DAL = { stK: 4000, stS: 3000, stV: 2000, stT: 900, bouda: 1500, sklad: 1500, plot: 260, brany: 260, sit: 320, sit2: 320, lampa: 900, auto1: 1100, auto2: 1100, auto3: 1100 }; for (const j in sk) { if (j.startsWith('auto')) for (const v of sk[j]) v[6] = 1 + Math.floor(R() * 10); veci.rozmisti(j, sk[j], this.skup, DAL[j] ?? 420, j.startsWith('auto') ? 90 : 240); } this.pocet = Object.fromEntries(Object.entries(sk).map(([a, b]) => [a, b.length])); this.lidi = st.length;
+  }
+}
