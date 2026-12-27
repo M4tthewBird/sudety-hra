@@ -1,0 +1,32 @@
+/** Dve veci dopocitane nad hotovym obrazem: odraz okoli na mokre silnici a ledu (paprsek jde po obrazovce a hleda, co by se v ni zrcadlilo)
+ *  a slunecni paprsky mezi stromy (svetlo rozptylene ve studenem vzduchu tam, kam nepada stin). */
+import * as THREE from 'three/webgpu';
+import { uniform, wgslFn, texture, sampler, screenCoordinate } from 'three/tsl';
+import { SPOL, U, kostkaTex, STIN_N } from './spolecne.js';
+import { MLHA } from './mlha.js';
+import { SB } from './stinblizko.js';
+import { KV } from './kvalita.js';
+/** x kroku paprsku mezi stromy, y kroku odrazu, z hustota vzduchu (1/m), w dosah paprsku (m) */
+export const EFEKT = uniform(new THREE.Vector4(12, 20, .0009, 75));
+const nastav = () => { EFEKT.value.x = [0, 9, 14][KV.u]; EFEKT.value.y = [0, 18, 28][KV.u]; }; nastav(); KV.naZmenu.push(nastav);
+const odrazF = wgslFn(/* wgsl */`
+fn odrazSilnice(c0: vec4f, obr: texture_2d<f32>, hl: texture_depth_2d, ry: texture_2d<f32>, sky: texture_2d<f32>, am: texture_2d<f32>, sk: sampler, fc: vec2f, res: vec2f, ip: mat4x4f, vp: mat4x4f, vz: vec3f, near: f32, cam: vec3f, s: vec3f, fr: f32, n: f32) -> vec4f {
+  let k = 1. - textureLoad(ry, vec2i(fc), 0).w; if (k < .02 || n < 1.) { return c0; } let R = vec2f(textureDimensions(hl)); let z0 = textureLoad(hl, vec2i(fc), 0); if (z0 <= 0.) { return c0; }
+  let uv = fc / res; let w = ip * vec4f(uv.x * 2. - 1., 1. - uv.y * 2., 1e-4, 1.); let d = normalize(w.xyz / w.w - cam); let t0 = near / z0 / max(dot(d, vz), .05); let p = d * t0; /* poloha proti kamere */
+  var nh = vec3u(vec2u(fc), u32(fr)) * 1664525u + 1013904223u; nh.x += nh.y * nh.z; nh.y += nh.z * nh.x; nh.z += nh.x * nh.y; nh ^= nh >> vec3u(16u); nh.x += nh.y * nh.z; nh.y += nh.z * nh.x; let ji = f32(nh.x >> 8u) / 16777216.; let j2 = f32(nh.y >> 8u) / 16777216.; /* mokry asfalt odraz protahne svisle: kolmice se kyve hlavne podel pohledu */ let ho = normalize(vec3f(d.x, 0., d.z)); let nn = normalize(vec3f(0., 1., 0.) + ho * (ji - .5) * .060 + vec3f(-ho.z, 0., ho.x) * (j2 - .5) * .010); var r = reflect(d, nn); r.y = max(r.y, .012); r = normalize(r);
+  /* kroky jsou stejne dlouhe na obrazovce (par bodu), jinak by paprsek uzke veci preskakoval a odraz by byl pruhovany */
+  let e0 = vp * vec4f(p + cam, 1.); var T = 260.; let nz = dot(r, vz); if (nz < 0.) { T = min(T, (e0.w - near * 2.) / -nz); } let e1 = vp * vec4f(p + r * T + cam, 1.); if (e1.w <= near) { return c0; } let u0 = e0.xy / e0.w * vec2f(.5, -.5) + .5; let u1 = e1.xy / e1.w * vec2f(.5, -.5) + .5; let k0 = 1. / e0.w; let k1 = 1. / e1.w; let L = max(length((u1 - u0) * R), 1.); var ds = 5. * (R.y / 720.); var a = 0.; var b = 0.; var t = ds * (.3 + .9 * j2); var zp = e0.w; var je = false; var q = vec2f(0.);
+  for (var i = 0; i < i32(n); i++) { let v = t / L; if (v >= 1.) { break; } q = mix(u0, u1, v); if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) { break; } let ze = 1. / mix(k0, k1, v); let zs = near / max(textureLoad(hl, vec2i(q * R), 0), 1e-7); if (ze > zs + .015 + ze * .002 && zs > zp - .25 - ze * .02) { je = true; break; } zp = ze; a = t; t += ds; ds *= select(1.17, 1.10, n > 20.); } b = t;
+  var bar = okoli6(r, am) * .20; { let o = textureSampleLevel(sky, sk, oblohaUV(normalize(vec3f(r.x, max(r.y, .01), r.z)), s), 0.).rgb; bar = mix(bar, o, smoothstep(.02, .34, r.y)); } if (!je) { return c0; }
+  for (var i = 0; i < 4; i++) { let m = (a + b) * .5; let u = mix(u0, u1, m / L); if (1. / mix(k0, k1, m / L) > near / max(textureLoad(hl, vec2i(u * R), 0), 1e-7) + .01) { b = m; q = u; } else { a = m; } }
+  /* paprsek, ktery projde tesne pod hranou, skonci presne na ni: barva se bere o kousek dal uvnitr veci, jinak se stridal lak a stin pod autem */ q += (u1 - u0) / L * 2.6; let o = min(q, 1. - q); let okraj = smoothstep(0., .07, o.x) * smoothstep(0., .05, o.y); let h = min(textureLoad(obr, vec2i(q * R), 0).rgb, vec3f(24.)); return vec4f(max(c0.rgb + (h - bar) * k * okraj * .95, vec3f(0.)), c0.a); }`, [SPOL]);
+const paprF = wgslFn(/* wgsl */`
+fn paprskyLesem(c0: vec4f, de: f32, fc: vec2f, res: vec2f, ip: mat4x4f, vz: vec3f, near: f32, cam: vec3f, s: vec3f, sc: vec3f, ef: vec4f, op: vec4f, nb: texture_2d<f32>, nm: mat4x4f, nq: vec4f, am: texture_2d<f32>, fr: f32, noc: f32, sv: f32) -> vec4f {
+  if (ef.x < 1. || nq.w < .5) { return c0; } let uv = fc / res; let w = ip * vec4f(uv.x * 2. - 1., 1. - uv.y * 2., 1e-4, 1.); let d = normalize(w.xyz / w.w - cam); let mu = dot(d, s); let hs = ef.z * (1. + op.x * .55 + op.z * 1.5); let faze = (.80 * .3751 / pow(max(1.6249 - 1.58 * mu, 1e-3), 1.5) + .20 * .75) / 12.566; let L0 = sc * mix(vec3f(1.), vec3f(.74, .93, 1.22), noc) * faze * hs; let zar = max(L0.r, max(L0.g, L0.b)) * ef.w; if (zar < .004 && sv < .5) { return c0; }
+  var kon = ef.w; if (de > 0.) { kon = min(kon, near / de / max(dot(d, vz), .05)); } let n = ef.x; let ji = fract(52.9829189 * fract(dot(fc + 5.588238 * fr, vec2f(.06711056, .00583715)))); var o = vec3f(0.); var tp = 0.; let of2 = vec2f(nm[0].w, nm[1].w); let R2 = nm[2].w;
+  for (var i = 0.; i < n; i += 1.) { let x = (i + ji) / n; let t = kon * x * (.35 + .65 * x); let dt = kon * (.35 + 1.3 * x) / n; let p = cam + d * t; var st = 1.; let q = (nm * vec4f(p, 1.)).xyz; if (max(abs(q.x), abs(q.y)) < nq.z - 1.) { let te = max(abs(q.x - of2.x), abs(q.y - of2.y)) < R2 - 1.; let tx = select(nq.x, R2 / ${STIN_N / 2}., te); let k = select(q.xy, q.xy - of2, te); let c = vec2f(k.x, -k.y) / tx + vec2f(${STIN_N / 2}., select(${STIN_N / 2}., ${STIN_N * 1.5}., te)); let m = textureLoad(nb, vec2i(c), 0).r; st = select(1., 0., m < -q.z - .1 && m > 10.); } o += L0 * st * dt; if (sv > .5) { o += celovky(p, vec3f(0.), am) * hs * .9 * dt; } tp += dt; }
+  return vec4f(c0.rgb + o, c0.a); }`, [SPOL]);
+/** obr = kreslena scena, hl = hloubka, ry = rychlost (w = 1 - jak moc se plocha leskne). */
+export const odrazy = (c, obr, hl, ry, obloha) => { const sky = texture(obloha); return odrazF({ c0: c, obr, hl, ry, sky, am: texture(kostkaTex), sk: sampler(sky), fc: screenCoordinate.xy, res: MLHA.res, ip: MLHA.ip, vp: U.vp, vz: MLHA.vp, near: MLHA.near, cam: U.kam, s: U.slunce, fr: U.sn, n: EFEKT.y }); };
+/** Svetla auta a celovky sviti ve vzduchu jen v noci. */
+export const paprsky = (c, de) => paprF({ c0: c, de, fc: screenCoordinate.xy, res: MLHA.res, ip: MLHA.ip, vz: MLHA.vp, near: MLHA.near, cam: U.kam, s: U.slunce, sc: U.barva, ef: EFEKT, op: U.opar, nb: texture(SB.rt.texture), nm: SB.m, nq: SB.q, am: texture(kostkaTex), fr: U.sn, noc: U.noc, sv: U.lampy });
