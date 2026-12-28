@@ -1,0 +1,41 @@
+/** Nacitani jako z druzice: skutecny zimni snimek Krkonos (Sentinel-2, 5. 2. 2019), skok na okoli mista a odtud uz do krajiny ve hre (prilet.js).
+ *  Obraz posouva a zvetsuje prohlizec sam (Web Animations), takze jede plynule, i kdyz hlavni vlakno zrovna neco pocita. Nic z three tu neni, aby byl snimek videt hned.
+ *  Data: nastroje/druzice.py. Souradnice jsou metry sveta hry: x na vychod, z na jih. */
+const B = 'assets/mapa/druzice/', J = { kraj: [-34000, 19000, -28000, 17000], sir: 1600, x0: -30000, z0: -25000, d: 5000, n: [9, 8], bod: 10 }, N = 1100;
+const cl = (v, a, b) => Math.max(a, Math.min(b, v)), $ = (s, o) => o.querySelector(s), RA = (J.kraj[1] - J.kraj[0]) / J.sir;
+/** Skok: hned se rozjede a mekce dobehne. */
+const SKOK = (t) => (t >= 1 ? 1 : 1 - 2 ** (-9 * t) * (1 - t)), PLYN = (t) => t * (2 - t), MEKCE = (t) => t * t * (3 - 2 * t);
+/** Mezi dvema pohledy: vyska po nasobcich, stred tak, aby to bylo ciste priblizeni jednoho bodu. */
+const mezi = (a, b, k) => { const E = a.E * (b.E / a.E) ** k, u = Math.abs(b.E - a.E) > a.E * .02 ? (E - a.E) / (b.E - a.E) : k; return { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u, E }; };
+export class Druzice {
+  constructor(d) {
+    Object.assign(this, { d, A: $('.dc', d), B: $('.db', d), M: $('.dm', d), K: $('.dk', d), Z: $('.dz', d), P: $('.dp', d) }); this.klid = matchMedia('(prefers-reduced-motion: reduce)').matches; this.osa = []; this.s = { x: -7000, z: -5500, E: 44000 }; this.an = []; this.mrak = .5; this.B.width = this.B.height = N; this.oblaky(); this.jdi([]);
+    let r = 0; addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(() => this.d.hidden || this.prehraj()); }); }
+  /** Roztrhane mraky mezi druzici a zemi: pri skoku dolu proletnou kolem. */
+  oblaky() { const n = 256, c = this.M, g = c.getContext('2d'), I = g.createImageData(n, n), mr = (k) => { const R = Array.from({ length: k * k }, () => Math.random()); return (x, y) => { const u = x * k / n, v = y * k / n, i = Math.floor(u), j = Math.floor(v), a = MEKCE(u - i), b = MEKCE(v - j), q = (p, r) => R[(r % k) * k + (p % k)]; return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b; }; }, V = [[3, .42], [6, .27], [13, .16], [27, .09], [55, .06]].map(([k, w]) => [mr(k), w]); c.width = c.height = n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = V.reduce((s, [f, w]) => s + f(x, y) * w, 0), r = Math.hypot(x / n - .5, y / n - .5) * 2, o = (y * n + x) * 4; I.data[o] = 244; I.data[o + 1] = 248; I.data[o + 2] = 252; I.data[o + 3] = 255 * cl((v - .50) / .24, 0, 1) ** 1.2 * cl((1 - r) * 2.4, 0, 1); } g.putImageData(I, 0, 0); }
+  /** Pohled E = kolik metru se vejde na delsi stranu okna. Snimek vzdy kryje celou obrazovku. */
+  drz(s) { const L = Math.max(innerWidth, innerHeight), [a, b, c, d] = J.kraj, E = Math.min(s.E, (b - a) / innerWidth * L * .995, (d - c) / innerHeight * L * .995), w = innerWidth / L * E / 2, v = innerHeight / L * E / 2; return { x: cl(s.x, a + w, b - w), z: cl(s.z, c + v, d - v), E }; }
+  /** Kde snimek prave je. Podle toho jede i kamera ve hre, takze prechod sedi. */
+  kde(t = performance.now()) { let s = this.s; for (const u of this.osa) { if (t < u.t0) break; s = mezi(u.a, u.b, u.f(cl((t - u.t0) / u.ms, 0, 1))); } return s; }
+  /** useky: [[kam, za kolik ms, prubeh], ...] odsud, kde snimek prave je */
+  jdi(U) { let t = performance.now(), a = this.kde(t); this.s = a; this.osa = []; for (const [b0, ms, f] of U) { const b = this.drz({ ...a, ...b0 }); this.osa.push({ t0: t, ms, a, b, f }); t += ms; a = b; } this.prehraj(); }
+  prehraj() {
+    for (const a of this.an) a.cancel(); this.an = []; const t0 = performance.now(), T = []; for (const u of this.osa) { const n = u.f === SKOK ? 16 : 6; for (let i = 0; i <= n; i++) { const t = u.t0 + u.ms * i / n; if (t > t0) T.push(t); } } T.unshift(t0); const kon = T.at(-1), ms = Math.max(1, kon - t0), S = T.map((t) => this.drz(this.kde(t))), L = Math.max(innerWidth, innerHeight), w = innerWidth / 2, v = innerHeight / 2, c = this.cil ?? { x: 0, z: 0 };
+    const hraj = (el, f) => { if (!el) return; const F = S.map((s, i) => ({ offset: (T[i] - t0) / ms, ...f(s, L / s.E) })); if (F.length < 2) F.push({ ...F[0], offset: 1 }); F[0].offset = 0; F.at(-1).offset = 1; Object.assign(el.style, { transform: F.at(-1).transform, ...(F.at(-1).opacity !== undefined ? { opacity: F.at(-1).opacity } : {}) }); if (ms > 1) this.an.push(el.animate(F, { duration: ms, easing: 'linear', fill: 'none' })); }, tr = (x0, z0, r) => (s, m) => ({ transform: `translate(${(w + (x0 - s.x) * m).toFixed(2)}px,${(v + (z0 - s.z) * m).toFixed(2)}px) scale(${(r * m).toFixed(5)})` });
+    hraj(this.A, tr(J.kraj[0], J.kraj[2], RA)); if (this.bl) hraj(this.B, tr(this.bl.x, this.bl.z, J.bod)); hraj(this.M, (s) => { const k = 30000 / Math.max(1400, s.E - 9500), r = Math.max(innerWidth, innerHeight) / 256 * 1.5 * k; return { transform: `translate(${(w - 128 * r - s.x * .004 * k).toFixed(1)}px,${(v - 128 * r - s.z * .004 * k).toFixed(1)}px) scale(${r.toFixed(3)})`, opacity: (cl((s.E - 10500) / 9000, 0, 1) * this.mrak).toFixed(3) }; }); hraj(this.K, (s, m) => ({ transform: `translate(${(w + (c.x - s.x) * m).toFixed(1)}px,${(v + (c.z - s.z) * m).toFixed(1)}px)`, opacity: this.cil ? cl((s.E - 11000) / 5000, 0, 1).toFixed(3) : 0 })); }
+  /** Podrobny snimek 11 x 11 km kolem mista, slozeny z dlazdic. */
+  async blizko(x, z) {
+    const k = `${Math.round(x / 400)}:${Math.round(z / 400)}`; if (this.bl?.k === k) return this.bl.p; const c = this.B, g = c.getContext('2d'), bl = (this.bl = { k, x: x - N * J.bod / 2, z: z - N * J.bod / 2 }), P = []; c.style.opacity = 0; g.clearRect(0, 0, N, N); const i0 = Math.floor((bl.x - J.x0) / J.d), j0 = Math.floor((bl.z - J.z0) / J.d), kr = Math.ceil(N * J.bod / J.d); for (let j = j0; j <= j0 + kr; j++) for (let i = i0; i <= i0 + kr; i++) if (i >= 0 && j >= 0 && i < J.n[0] && j < J.n[1]) P.push(fetch(`${B}${i}_${j}.avif`).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((m) => { if (this.bl === bl) g.drawImage(m, Math.round((J.x0 + i * J.d - bl.x) / J.bod), Math.round((J.z0 + j * J.d - bl.z) / J.bod)); m.close(); }).catch(() => 0)); return (bl.p = Promise.all(P).then(() => { if (this.bl === bl) { bl.hot = true; this.prehraj(); } })); }
+  ukazB(ms = 260) { const c = this.B; if (!this.bl?.hot || c.style.opacity === '1') return; c.style.opacity = 1; c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms }); }
+  zablesk() { if (!this.klid) this.Z.animate([{ opacity: 0 }, { opacity: .30, offset: .18 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' }); }
+  /** Skok na jiny pohled, po nem se obraz dal pomalu blizi. */
+  skoc(s, ms = 460, dal = .80) { this.naSkok?.(s.E < this.kde().E); this.zablesk(); this.jdi(this.klid ? [[s, 1, PLYN]] : [[s, ms, SKOK], [{ ...s, E: s.E * dal }, 14000, PLYN]]); return this.pockej(ms); }
+  /** Zacatek: snimek se objevi nad mistem s. */
+  zacni(s, { jm = '', pop = '', noc = 0, mrak = .5, ms = 140 } = {}) { this.mrak = mrak; this.d.style.setProperty('--noc', noc.toFixed(2)); $('b', this.P).textContent = jm; $('span', this.P).textContent = pop; this.P.classList.toggle('je', !!jm); this.d.getAnimations().forEach((a) => a.cancel()); this.d.hidden = false; this.d.style.opacity = 1; this.s = this.drz(s); this.osa = []; this.prehraj(); if (ms) this.d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms }); this.je = true; }
+  /** Zmizi: obraz pod nim uz je na stejnem miste. */
+  konec(ms = 260, za = 0) { if (!this.je) return; this.je = false; const a = this.d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, delay: za, easing: 'ease-in-out', fill: 'both' }); a.onfinish = () => { if (!this.je) { this.d.hidden = true; a.cancel(); for (const q of this.an) q.cancel(); this.an = []; this.B.style.opacity = 0; } }; }
+  pockej(ms) { return new Promise((r) => setTimeout(r, ms)); }
+}
+/** Prvni nacitani zacina hned se strankou: cele hory, pak se podle prubehu skoci k Cerne hore. */
+const d = document.querySelector('.druzice'); export const druzice = d ? new Druzice(d) : null;
+if (druzice && !new URLSearchParams(location.search).has('test')) { druzice.je = true; druzice.cil = { x: 300, z: 700 }; druzice.jdi([[{ x: -3500, z: -3500, E: 33000 }, 26000, PLYN]]); druzice.blizko(300, 700); }
