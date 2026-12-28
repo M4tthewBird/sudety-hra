@@ -1,0 +1,46 @@
+/** Jezdec stoji na miste. Telo je svisle, vybaveni lezi na svahu na hrane, dolni noha nese vahu a horni je pokrcena podle sklonu, hulky jsou zapichnute ve snehu a ruce se jich drzi.
+ *  Porad se neco deje: dycha, prenasi vahu, rozhlizi se. Kdyz stoji dele, opre se o hulky, srovna si bryle, povozi lyzi po snehu nebo se ohledne do kopce. Cisla postoje popisuje telo.js. */
+import { zaklad, C_ } from './telo.js';
+import { K, LL, mm, mv, nor, sk, pl, mi, ik, rx, ry, rz } from './postoj.js';
+const PI = Math.PI, cl = (a, b, c) => Math.max(b, Math.min(c, a)), hl = (t) => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t, dej = (P, o, ...v) => { for (let i = 0; i < v.length; i++) P[o + i] = v[i]; }, okno = (x, a, b, e) => (x < a || x > b ? 0 : hl((x - a) / e) * hl((b - x) / e)), nah = (i) => { const v = Math.sin(i * 127.1 + 3.3) * 43758.5453; return v - Math.floor(v); }, rot = (y, n, p) => mm(mm(rz(-n), ry(y)), rx(p));
+/** Hulka: od stredu rukojeti k povrchu snehu (hrot je kousek pod nim) a jak daleko od zapesti je rukojet. */
+const HULKA = .965, DLAN = .103, NOHA = .790;
+/** Kam se diva: chvili tam, pak jinam. Vraci [otoceni, sklon]; ko = strana, kde je kopec. */
+function pohled(t, ko, klid) {
+  const D = 2.7, k = Math.floor(t / D), c = (i) => { const q = nah(i); return q < .36 ? [0, .02] : q < .55 ? [.60, .02] : q < .74 ? [-.60, .02] : q < .86 ? [(nah(i + 9) - .5) * .6, .30] : [.85 * ko, -.04]; }, a = c(k - 1), b = c(k), m = hl((t / D - k) / .22); return [mix(a[0], b[0], m) * klid, mix(a[1], b[1], m) * klid]; }
+/** P = cisla postoje, J = Jizda (osy jezdce), h = stav, t = cas, ts = jak dlouho uz stoji (s). */
+export function stani(P, h, J, t, ts = 0) {
+  zaklad(P); const c = Math.cos(h.toc), s = Math.sin(h.toc), N = J.n, F = J.f, xy = N.z * F.x - N.x * F.z; /* svisly smer v osach jezdce otoceneho o toc */ const ux = c * xy - s * F.y, uy = N.y, uz = s * xy + c * F.y, up = nor([ux, uy, uz]);
+  const a = Math.atan2(up[0], up[1]), b = Math.asin(cl(up[2], -.8, .8)), svah = Math.hypot(up[0], up[2]), ko = up[0] >= 0 ? 1 : -1, nap = hl((Math.abs(a) - .02) / .12), prkno = h.typ === 1, mono = h.typ === 2;
+  /* kam je dolu: 0 po spicce, + vlevo */ const yv = Math.atan2(-up[0], Math.abs(up[2])) * hl((svah - .03) / .09), dych = Math.sin(t * 1.62), vaha = Math.sin(t * .43) * .6 + Math.sin(t * .29 + 1.7) * .4, g = ts < 4.2 ? -1 : (ts - 4.2) % 27;
+  const op = okno(g, 0, 5.6, 1.0), bry = okno(g, 8.4, 11.6, .55), voz = okno(g, 14, 17.6, .6), ohl = okno(g, 20.5, 24.2, .8), chce = prkno ? 0 : hl((-up[2] - .07) / .10) * (1 - nap), poh = pohled(t, prkno ? 1 : ko, (1 - .7 * op) * (1 - bry) * (1 - ohl)), ro = a * .60;
+  const zada = mix(0, ko * .55, ohl);
+  if (prkno) return naPrkne(P, { a, b, up, ro, dych, vaha, op, bry, ohl, voz, poh, t });
+  // nohy: lyze lezi na svahu, hranou se drzi, horni je o kus vpredu
+  const kot = [0, 1].map((i) => { const m = i ? -1 : 1, dol = m !== ko; return [m * .128 + .115 * Math.sin(ro), .115 * Math.cos(ro) + .045 * Math.abs(Math.sin(ro)) - .010, -.012 + m * .055 * nap * ko + (dol || nap < .5 ? (dol ? 1 : 0) * voz * .17 * Math.sin((g - 14) * 4.6) : 0)]; });
+  if (mono) { dej(P, C_.a, .115 * Math.sin(ro) * .2, .09 * Math.abs(Math.sin(ro)) - .006, 0); dej(P, C_.s, 0, ro, 0); const M = rz(-ro); for (let i = 0; i < 2; i++) kot[i] = pl([P[C_.a], P[C_.a + 1], 0], mv(M, [i ? -.062 : .062, .132, -.012])); } else for (let i = 0; i < 2; i++) { dej(P, C_.a + i * 3, ...kot[i]); dej(P, C_.s + i * 3, 0, ro, 0); }
+  P[C_.sv] = 0; P[C_.zem] = 1; for (let i = 0; i < 2; i++) dej(P, C_.k + i * 3, (i ? -1 : 1) * .10 + .16 * yv, 0, 1);
+  // panev a trup: natocene do udoli, svisle
+  const yb = .30 * yv + .10 * zada + .02 * vaha, yt = mix(.52, .20, op) * yv + zada + .16 * poh[0], pb = .05 + .16 * op + .12 * chce, pt = .10 + .014 * dych + .38 * op + .40 * chce + .03 * Math.sin(t * 2.1) * chce - .05 * ohl, bok = -ko * .05 * nap * (1 - op) + .028 * vaha * (1 - .6 * nap);
+  dej(P, C_.b, yb, a - ko * -.03 * nap, pb + b * Math.cos(yb)); dej(P, C_.t, yt, a + bok, pt + b * Math.cos(yt)); dej(P, C_.h, cl(.84 * yv + poh[0] + ohl * ko * 1.15, yt - 1.25, yt + 1.25), a * .8 + .03 * vaha, .03 + poh[1] - .06 * op + .04 * chce + b * Math.cos(yv) * .8);
+  const B = rot(P[C_.b], P[C_.b + 1], P[C_.b + 2]), T = rot(P[C_.t], P[C_.t + 1], P[C_.t + 2]), vpred = nor([Math.sin(yb), 0, Math.cos(yb)]), L = NOHA - .018 * op - .085 * chce - .006 * (1 + vaha) - .012 * voz, w = mix(.5 - .20 * vaha, .30 + .07 * vaha, nap), d = ko > 0 ? 1 : 0;
+  /* boky mezi chodidly, bliz k dolni noze, tak vysoko, aby se natazena noha akorat dotkla */ let p0 = pl(pl(kot[d], mi(kot[1 - d], kot[d]), w), vpred, -.035 - .11 * op - .07 * chce), H = 9; for (let i = 0; i < 2; i++) { const v = mi(pl(p0, mv(B, [(i ? -1 : 1) * .098, -.04, 0])), kot[i]), q = sk(v, up), D = q * q - sk(v, v) + L * L; H = Math.min(H, -q + Math.sqrt(Math.max(.01, D))); } const pn = pl(p0, up, H); dej(P, C_.p, ...pn);
+  // ruce drzi hulky zapichnute ve snehu: misto na snehu, smer hulky, z nich rukojet a zapesti
+  const pas = pl(pn, mv(B, mi(K.pas, K.panev))), krk = pl(pas, mv(T, mi(K.krk, K.pas))), Fh = nor([Math.sin(P[C_.h]), 0, Math.cos(P[C_.h])]), Ft = nor([Math.sin(yt), 0, Math.cos(yt)]), Xt = [Ft[2], 0, -Ft[0]], Q = mm(rz(-P[C_.t + 1] * .7), ry(yt));
+  for (let i = 0; i < 2; i++) {
+    const m = i ? -1 : 1, dol = m !== ko, /* hroty vedle lyzi, ne na nich */ z0 = [m * mix(.39, dol ? .33 : .31, nap), 0, mix(.17, dol ? .05 : .31, nap)], z1 = [m * .29, 0, .50], z2 = [m * .33, 0, .44 + .015 * Math.sin(t * 2.1)], hrot = [0, 1, 2].map((k) => mix(mix(z0[k], z1[k], op), z2[k], chce)); hrot[1] += .16 * Math.sin(PI * op) * (op < 1 ? 1 : 0);
+    let smer = nor(pl(pl(up, Xt, -m * mix(mix(.10, dol ? .03 : .08, nap), .07, op)), Ft, mix(mix(-.10, -.26, op), -.20, chce))), ruk = pl(hrot, smer, HULKA), va = 1;
+    if (i === 1 && bry > .001) { /* prava ruka sahne na bryle, hulka visi na poutku stranou */ const hlava = pl(krk, up, .13), k = pl(pl(pl(hlava, Fh, .235), [Fh[2], 0, -Fh[0]], -.045), up, .045 + .008 * Math.sin(t * 7)), sm = nor(pl(pl(pl([0, 0, 0], up, .72), Fh, -.42), [Fh[2], 0, -Fh[0]], .55)); ruk = ruk.map((v, j) => mix(v, k[j], bry)); smer = nor(smer.map((v, j) => mix(v, sm[j], bry))); }
+    /* zapesti tak, aby rukojet vysla presne na hulku: smer predlokti zavisi na lokti, proto na nekolik kroku */ const lo = [mix(.42, .80, op), -.85, mix(-.55, -.25, op)], ra = pl(pas, mv(T, mi(K[i ? 'ramR' : 'ramL'], K.pas))), lp = mv(Q, [m * lo[0], lo[1], lo[2]]); let zz = nor(pl(mi(ruk, ra), smer, -sk(mi(ruk, ra), smer))), zap = ruk; for (let k = 0; k < 9; k++) { zap = pl(ruk, zz, -DLAN); const [lk, zp] = ik(ra, zap, LL.rl, LL.lz, lp), d = mi(zp, lk), n = nor(pl(d, smer, -sk(d, smer))); zz = nor(zz.map((v, j) => v * .45 + n[j] * .55)); }
+    const q = [0, 1, 2].map((r) => Q[r] * smer[0] + Q[3 + r] * smer[1] + Q[6 + r] * smer[2]); dej(P, C_.w + i * 4, va, ...zap); dej(P, C_.u + i * 3, -m * q[0], -q[1], -q[2]); dej(P, C_.e + i * 3, ...lo); dej(P, C_.r + i * 3, .2, -.34, .26); }
+  return P; }
+/** Na prkne: na patni hrane, celem do udoli, ruce volne; obcas se opre o kolena. */
+function naPrkne(P, { a, b, up, ro, dych, vaha, op, bry, ohl, voz, poh, t }) {
+  const sr = Math.sin(ro), Mb = rz(-ro), cb = [0, .115 * Math.abs(sr) - .006, 0], hou = voz * .10 * Math.sin(t * 5.2); dej(P, C_.a, ...cb); dej(P, C_.s, hou * .5, ro, 0); P[C_.sv] = 0; P[C_.zem] = 1; const kot = [0, 1].map((i) => pl(cb, mv(Mb, [.050, .125, i ? -.265 : .265])));
+  const yb = -PI / 2 + .10 + .04 * vaha, yt = -PI / 2 + .14 + .16 * poh[0] - .55 * ohl + hou, pb = .06 + .30 * op, pt = .13 + .014 * dych + .66 * op - .04 * ohl; dej(P, C_.b, yb, a, pb + b * Math.cos(yb)); dej(P, C_.t, yt, a + .02 * vaha, pt + b * Math.cos(yt)); dej(P, C_.h, cl(-PI / 2 + .18 + poh[0] - 1.2 * ohl, yt - 1.3, yt + 1.3), a * .8, .04 + poh[1] - .02 * op); dej(P, C_.k, -1, 0, .30, -1, 0, -.30);
+  const B = rot(P[C_.b], P[C_.b + 1], P[C_.b + 2]), T = rot(P[C_.t], P[C_.t + 1], P[C_.t + 2]), L = .752 - .10 * op - .008 * (1 + vaha), Fb = [Math.sin(yb), 0, Math.cos(yb)], p0 = pl(pl(pl(kot[0], mi(kot[1], kot[0]), .5 + .10 * vaha), Fb, -.02 - .15 * op), [0, 0, 0], 0); let H = 9; for (let i = 0; i < 2; i++) { const v = mi(pl(p0, mv(B, [(i ? -1 : 1) * .098, -.04, 0])), kot[i]), q = sk(v, up), D = q * q - sk(v, v) + L * L; H = Math.min(H, -q + Math.sqrt(Math.max(.01, D))); } const pn = pl(p0, up, H); dej(P, C_.p, ...pn);
+  const pas = pl(pn, mv(B, mi(K.pas, K.panev))), krk = pl(pas, mv(T, mi(K.krk, K.pas))), Fh = nor([Math.sin(P[C_.h]), 0, Math.cos(P[C_.h])]);
+  for (let i = 0; i < 2; i++) { const m = i ? -1 : 1; dej(P, C_.r + i * 3, .105 + .01 * dych, -.475 + .012 * vaha * m, .085); dej(P, C_.e + i * 3, .70, -.45, -.75); dej(P, C_.u + i * 3, 0, -.55, -.84);
+    if (op > .001) { /* predlokti na kolenou */ const ky = pl(pn, mv(B, [m * .098, -.04, 0])), ko_ = pl(pl(ky, mi(kot[i], ky), .50), [-1, 0, i ? -.3 : .3], .20); dej(P, C_.w + i * 4, op, ...pl(ko_, up, .055)); }
+    if (i === 1 && bry > .001) { const k = pl(pl(pl(krk, up, .16), Fh, .15), [Fh[2], 0, -Fh[0]], -.10); dej(P, C_.w + i * 4, bry, ...k); dej(P, C_.e + i * 3, 1, -.55, .1); dej(P, C_.u + i * 3, mix(0, .5, bry), mix(-.55, .6, bry), mix(-.84, -.6, bry)); } }
+  return P; }

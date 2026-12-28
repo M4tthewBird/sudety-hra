@@ -1,0 +1,37 @@
+/** Sanky z Cerne hory: co je na nich jine nez na kole. Souperi na rohackach a na malych sankach, brany se zvonem, sipky a zabradli v zatackach. */
+import { Sane, SaneModel } from './sane.js';
+import { naSanich } from './postoje.js';
+import { REZIM } from './spolecne.js';
+import { SIR, cl, ss } from './sanefyz.js';
+import { obruc, rozestav, VYS } from './ohnivekruhy.js';
+/** Kolik m od osy cesty zacina zabradli. */
+const KRAJ = .95;
+/** Postavi veci podel trate: L = { jmeno: [[x, y, z, 1, yaw, kyv, 0, snih, y], ...] }. Vraci kusy, ktere se daji schovat. */
+export function postavVeci(L, H, dal = {}) { const V = H.veci, i0 = V.kusy.length; for (const jm in L) if (L[jm].length) V.rozmisti(jm, L[jm], H.zavodSk ??= (() => { const g = new H.THREE.Group(); H.scena.add(g); return g; })(), dal[jm] ?? 420, 160); return V.kusy.slice(i0); }
+/** Zatacky, kde je potreba varovat: [{ s, od, do, st (+1 vlevo), r }] */
+export function zatacky(D, R = 60) { const o = []; for (let i = 20; i < D.n - 40; i++) { if (Math.abs(D.K[i]) < 1 / R) continue; const st = Math.sign(D.K[i]); let j = i, m = i, u = 0; while (j < D.n - 40 && D.K[j] * st > .6 / R) { u += D.K[j] * st; if (D.K[j] * st > D.K[m] * st) m = j; j++; } if (u > .55) o.push({ s: m, od: i, do: j, st, r: 1 / Math.abs(D.K[m]), uhel: u }); i = j + 6; } return o; }
+/** Sipky a zabradli na vnejsi strane zatacek. les = jen tam, kde je cesta uzka */
+export function znacky(D, S, L, zdi) {
+  const sn = (x, z) => S.vyskaB(x, z) + S.sneh(x, z)[0], na = (s, d) => { const b = D.bod(s); return [b.x + b.tz * d, b.z - b.tx * d, b.tx, b.tz, b]; }; for (const q of zatacky(D)) {
+    const b0 = D.bod(q.s), uzka = b0.l + b0.p < 7, ven = -q.st, sir = (b) => (ven > 0 ? b.l : b.p); if (q.r > 60) continue; const n = Math.max(1, Math.min(4, Math.round((q.do - q.od) / 11))); for (let i = 0; i < n; i++) { const s = q.od + (q.do - q.od) * (i + .6) / n, b = D.bod(s), d = ven * (sir(b) + (uzka ? 1.75 : 1.2)), [x, z] = na(s, d), P = na(Math.max(0, s - 16), 0); (L[q.st > 0 ? 'sipL' : 'sipP'] ??= []).push([x, sn(x, z) - .05, z, 1, Math.atan2(P[0] - x, P[1] - z), 0, 0, .2, sn(x, z)]); }
+    if (!uzka || q.r > 34) continue; /* zabradli: kusy po 3,2 m podel kraje */ let p = null; for (let s = q.od - 5; s < q.do + 7; s += .5) { const b = D.bod(s), [x, z] = na(s, ven * (sir(b) + KRAJ)); if (!p) { p = [x, z]; continue; } const l = Math.hypot(x - p[0], z - p[1]); if (l < 3.15) continue; const mx = (p[0] + x) / 2, mz = (p[1] + z) / 2, a = Math.atan2(-(z - p[1]), x - p[0]), ya = sn(p[0], p[1]), yb = sn(x, z), y = (ya + yb) / 2; /* model lezi podel osy x, vpredu ma kulatiny: ty patri k ceste */ const o = Math.sin(a) * (b.x - mx) + Math.cos(a) * (b.z - mz) > 0 ? 0 : Math.PI; (L.zabrS ??= []).push([mx, Math.min(ya, yb, y) - .04, mz, 1, a + o, 0, 0, .1, y]); zdi.push([p[0], p[1], x, z, Math.min(ya, yb) - .4, 1.5]); p = [x, z]; } } }
+/** Oblouk pres trat (START, CIL). */
+export const oblouk = (D, S, L, jm, s, pul) => { const b = D.bod(s), y = Math.min(...[-1, 0, 1].map((k) => S.vyskaB(b.x + b.tz * k * pul, b.z - b.tx * k * pul) + S.sneh(b.x + b.tz * k * pul, b.z - b.tx * k * pul)[0])); (L[jm] ??= []).push([b.x, y, b.z, 1, Math.atan2(-b.tx, -b.tz), 0, 0, .15, y]); return [1, -1].map((m) => [b.x + b.tz * m * pul, b.z - b.tx * m * pul]); };
+export const SANE = {
+  id: 'sane', jm: 'Sáňky', klic: 'cerna-hora.sanezavod', trate: ['zvonkova', 'cernohorska', 'ohniva'], pocet: REZIM.lehky ? 5 : 7, vmax: 90, pomocV: 1,
+  mrizka: { w: 4, d: 3.4, roz: 1.9, s0: 14, uroven: 1, hrac: 5 }, stopa: { kraj: .55, bok: .43, brzda: 3.0, tr: .05, od: .0037, vmax: 23, v0: 1 }, cil: (D) => D.L - 118,
+  /** zlato, stribro, bronz (s) */ medaile: { zvonkova: [262, 285, 325], cernohorska: [158, 175, 205], ohniva: [162, 180, 212] }, nove: 'Nové sáňky', tlacitka: { brzda: 'Brzda', plyn: 'Odraz', mal: [['trasa', 'Na trať'], ['znovu', 'Znovu'], ['pohled', 'Pohled']] },
+  rada: (dotyk) => (dotyk ? 'Vlevo řídíš, vpravo se odrážíš a brzdíš patami.' : 'Šipkou nahoru se odrazíš, dolů brzdíš patami.'),
+  model: (o) => new SaneModel(o.veci, o.scena), stroj: (o) => new Sane(o),
+  souper: (M) => ({ r: .36, l: .72, lezi: .30, jizda: { bok: .50, brzda: 3.4, tr: .05, od: .0037 }, kmit: (p) => (p.v < 4.2 ? 9.5 : 6 + p.v), postoj: (P, p, t) => { naSanich(P, { rohy: !p.druh, lean: p.lean, riz: p.riz, brz: p.brz, tlac: p.v < 4.2 && p.v > .02 ? 1 : 0, f: p.f, leh: cl((p.v - 9) / 5, 0, 1) * (1 - p.brz) * (p.i % 2 ? .9 : .4), drc: Math.sin(p.f * 1.7) * .18 * Math.min(1, p.v / 10), t: t + p.i, v: p.v }); },
+    stroj: (p, o, X, Y, Z, posun, zem) => M.dej(p.druh, o, X, Y, Z, posun, zem), stopa: (p, L) => { const w = p.druh ? .17 : SIR; for (const m of [1, -1]) L.push({ x: p.o[0] + p.X[0] * m * w, z: p.o[2] + p.X[2] * m * w, px: p.o0[0] + p.X[0] * m * w, pz: p.o0[2] + p.X[2] * m * w, guma: 2, sila: cl(.12 + .35 * p.pr + .3 * Math.abs(p.riz), .08, 1), w: p.druh ? .108 : .118 }); } }),
+  brana: (H, i) => { const z = H.o.zvuk; [0, 420, 900].forEach((t, k) => setTimeout(() => z.zvonek?.(523 * (1 - .002 * k), .5 / (1 + k * .8), 2.6), t)); void i; },
+  /** Co stoji podel trate. */
+  kulisy(D, id, hra) {
+    const S = hra.S, L = {}, zdi = [], mez = [], n = D.n; oblouk(D, S, L, 'oblStart', 19, 4); oblouk(D, S, L, 'oblCil', D.L - 116, 4.8); for (const s of [19, D.L - 116]) for (const m of [1, -1]) { const b = D.bod(s), w = s < 30 ? 4 : 4.75; zdi.push([b.x + b.tz * m * w - .3, b.z - b.tx * m * w, b.x + b.tz * m * w + .3, b.z - b.tx * m * w, b.y - 3, 8]); }
+    if (id === 'zvonkova') { /* brany se zvonem stoji tam, kde je cesta uzka a rovna */ for (const c of [780, 1400, 2000, 2560, 3010]) { let nej = null, m = 1e9; for (let s = c - 70; s < c + 70; s += 2) { const b = D.bod(s), v = Math.abs(b.k) * 60 + Math.abs(s - c) * .004 + (b.l + b.p > 6 ? 9 : 0); if (v < m) { m = v; nej = s; } } const b = D.bod(nej), e = (b.l - b.p) / 2, x = b.x + b.tz * e, z = b.z - b.tx * e, y = Math.min(...[-3, 0, 3].map((k) => S.vyskaB(x + b.tz * k, z - b.tx * k) + S.sneh(x + b.tz * k, z - b.tx * k)[0])); (L.zvonB ??= []).push([x, y, z, 1, Math.atan2(-b.tx, -b.tz), 0, 0, .2, y]); mez.push(nej); for (const k of [1, -1]) zdi.push([x + b.tz * k * 3.05 - .12, z - b.tx * k * 3.05, x + b.tz * k * 3.05 + .12, z - b.tx * k * 3.05, y - 1, 5]); }
+      { /* cedule pred odbockou ze sjezdovky */ const s = 598, b = D.bod(s), d = 6.6, x = b.x + b.tz * d, z = b.z - b.tx * d, P = D.bod(s - 22); L.tabS = [[x, S.vyskaB(x, z) + S.sneh(x, z)[0] - .05, z, 1, Math.atan2(P.x - x, P.z - z), 0, 0, .2, S.vyskaB(x, z)]]; } }
+    else if (id === 'ohniva') { hra.H.veci.G.ohKruh ??= obruc(); const K = rozestav(D, S); for (const k of K) (L.ohKruh ??= []).push([k.x, k.y + VYS, k.z, 1, k.yaw, 0, 0, 0, k.y]); for (let i = 3; i < K.length; i += 4) mez.push(K[i].s + 6); znacky(D, S, L, zdi); return { kusy: postavVeci(L, hra.H, { oblStart: 1600, oblCil: 1600, sipL: 380, sipP: 380, zabrS: 260, ohKruh: 700 }), zdi, mez, kruhy: K }; }
+    else { for (let s = 420; s < n - 200; s += 520) mez.push(s); for (const s of mez) for (const m of [1, -1]) for (let i = 0; i < 2; i++) { const b = D.bod(s + i * 3), d = m * Math.min(6.5, m > 0 ? b.l : b.p) * 1.06, x = b.x + b.tz * d, z = b.z - b.tx * d, y = S.vyskaB(x, z) + S.sneh(x, z)[0]; (L[i ? 'vlajO' : 'vlajM'] ??= []).push([x, y, z, 1, Math.atan2(-b.tx, -b.tz), 0, 0, .1, y]); } }
+    znacky(D, S, L, zdi); return { kusy: postavVeci(L, hra.H, { oblStart: 1600, oblCil: 1600, zvonB: 600, sipL: 380, sipP: 380, zabrS: 260, vlajO: 700, vlajM: 700 }), zdi, mez }; } };
+void ss;
